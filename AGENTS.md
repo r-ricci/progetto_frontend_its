@@ -16,9 +16,7 @@ Always ask the user when in doubt.
 
 ## Technologies used
 
-Use the languages and libraries defined in `plan.md`.
-
-Do not add dependencies before asking for approval.
+Use the languages and libraries defined in `plan.md`. If these technologies are not appropriate or there is a better way to do things, feel free to recommend alternatives, but always ask for approval before adding new dependencies.
 
 ## Repository organization
 
