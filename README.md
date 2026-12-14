@@ -73,7 +73,7 @@ npm run test:all
 
 Backend tests use Node's built-in test runner and temporary databases. Frontend tests use Vitest and jsdom; neither suite uses production files.
 
-The desktop frontend is Italian-language and includes administrator sign-in, reference data and calendar management, weekly timetable editing and availability search, absence/recovery accounting views, real-time change status, and annual rollover/backup confirmations. The offline SQLite viewer remains deferred.
+The desktop frontend is Italian-language and includes administrator sign-in, reference data and calendar management, a FullCalendar-based whole-school weekly timetable, availability search, absence/recovery accounting views, real-time change status, and annual rollover/backup confirmations. The offline SQLite viewer remains deferred.
 
 ## API outline
 
@@ -106,6 +106,6 @@ The WebSocket channel sends resource-change notifications only after committed w
 - Since TypeORM's SQLite driver uses one connection per database, API requests are serialized within a backend process to prevent overlapping transactions from sharing that connection. The expected three-user workload and small data set make this a deliberate correctness-first tradeoff.
 - Configure the host's backup service for the private data directory. Before unanimously deleting an archived year, each administrator must affirm that the database was downloaded and copied to at least two backup disks. The application cannot verify the physical copies.
 - Browser clients are expected to store access and rotating refresh JWTs in local storage, as specified. This makes protection against cross-site scripting essential; serve the frontend only over HTTPS and apply a restrictive content-security policy.
-- The frontend uses Vue Router, Pinia, Vite, custom accessible CSS, and no UI component framework. Its Vite development server proxies the API and WebSocket endpoint; production deployments must route `/api/v1` and `/health` to the backend or configure `VITE_API_BASE_URL`.
+- The frontend uses Vue Router, Pinia, Vite, FullCalendar's Vue 3 time-grid, and custom accessible CSS. Its Vite development server proxies the API and WebSocket endpoint; production deployments must route `/api/v1` and `/health` to the backend or configure `VITE_API_BASE_URL`.
 - All three administrator accounts have equal privileges. There are no teacher or student accounts.
 - SQLite WebAssembly/offline browsing is deferred and is not included in this backend.

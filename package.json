@@ -20,6 +20,10 @@
     "db:migrate": "node dist/backend/src/cli.js migrate"
   },
   "dependencies": {
+    "@fullcalendar/core": "^6.1.22",
+    "@fullcalendar/interaction": "^6.1.22",
+    "@fullcalendar/timegrid": "^6.1.22",
+    "@fullcalendar/vue3": "^6.1.22",
     "ajv": "^8.17.1",
     "argon2": "^0.44.0",
     "express": "^5.1.0",

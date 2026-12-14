@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
+import FullCalendar from "@fullcalendar/vue3";
+import type { CalendarOptions, EventContentArg } from "@fullcalendar/core";
+import itLocale from "@fullcalendar/core/locales/it";
+import interactionPlugin from "@fullcalendar/interaction";
+import timeGridPlugin from "@fullcalendar/timegrid";
 import { apiRequest, ApiError } from "../services/api";
 import { useLiveRefresh } from "../composables/use-live-refresh";
 import type {
@@ -7,10 +12,12 @@ import type {
   Classroom,
   Instrument,
   LessonPattern,
+  OpeningHours,
   SchoolYearSettings,
   Student,
   Teacher,
 } from "../types";
+import { recurringLessonEvents } from "../utils/calendar-events";
 import { currentDate, formatMinute, timeToMinute, weekdayName } from "../utils/time";
 
 const patterns = ref<LessonPattern[]>([]);
@@ -18,6 +25,7 @@ const students = ref<Student[]>([]);
 const teachers = ref<Teacher[]>([]);
 const instruments = ref<Instrument[]>([]);
 const classrooms = ref<Classroom[]>([]);
+const openingHours = ref<OpeningHours[]>([]);
 const settings = ref<SchoolYearSettings | null>(null);
 const form = reactive({
   weekday: 1,
@@ -29,6 +37,7 @@ const form = reactive({
   classroomId: "",
 });
 const editing = ref<LessonPattern | null>(null);
+const selectedPatternId = ref("");
 const absencePattern = ref<LessonPattern | null>(null);
 const absenceForm = reactive({ date: currentDate(), kind: "teacher" as "teacher" | "student" });
 const availabilityForm = reactive({ studentId: "", teacherId: "", instrumentId: "", durationMinutes: 30 });
@@ -41,24 +50,110 @@ const busy = ref(false);
 const error = ref("");
 const notice = ref("");
 
-const groupedPatterns = computed(() => Array.from({ length: 7 }, (_, index) => {
-  const weekday = index + 1;
-  return {
-    weekday,
-    lessons: patterns.value.filter((pattern) => pattern.weekday === weekday)
-      .sort((left, right) => left.startMinute - right.startMinute),
-  };
+const selectedPattern = computed(() =>
+  patterns.value.find((pattern) => pattern.id === selectedPatternId.value) ?? null,
+);
+const calendarBounds = computed(() => {
+  if (openingHours.value.length) {
+    const earliest = Math.min(...openingHours.value.map((row) => row.openMinute));
+    const latest = Math.max(...openingHours.value.map((row) => row.closeMinute));
+    return {
+      start: formatMinute(Math.floor(earliest / 60) * 60),
+      end: formatMinute(Math.ceil(latest / 60) * 60),
+    };
+  }
+  if (patterns.value.length) {
+    const earliest = Math.min(...patterns.value.map((pattern) => pattern.startMinute));
+    const latest = Math.max(...patterns.value.map((pattern) => pattern.endMinute));
+    return {
+      start: formatMinute(Math.floor(earliest / 60) * 60),
+      end: formatMinute(Math.ceil(latest / 60) * 60),
+    };
+  }
+  return { start: "08:00", end: "20:00" };
+});
+
+function renderEventContent(argument: EventContentArg): { domNodes: HTMLElement[] } {
+  const content = document.createElement("div");
+  content.className = "calendar-event-content";
+  const name = document.createElement("strong");
+  name.className = "calendar-event-student";
+  name.textContent = argument.event.title;
+  content.append(name);
+
+  const details = argument.event.extendedProps.details;
+  if (Array.isArray(details) && details.every((detail) => typeof detail === "string")) {
+    const detail = document.createElement("span");
+    detail.className = "calendar-event-detail";
+    detail.textContent = details.join(" · ");
+    content.append(detail);
+  }
+  return { domNodes: [content] };
+}
+
+const calendarOptions = computed<CalendarOptions>(() => ({
+  plugins: [timeGridPlugin, interactionPlugin],
+  initialView: "timeGridWeek",
+  initialDate: currentDate(),
+  locale: itLocale,
+  firstDay: 1,
+  weekends: true,
+  allDaySlot: false,
+  nowIndicator: true,
+  expandRows: true,
+  height: "auto",
+  slotMinTime: calendarBounds.value.start,
+  slotMaxTime: calendarBounds.value.end,
+  slotDuration: "00:30:00",
+  slotLabelInterval: "01:00",
+  eventTimeFormat: { hour: "2-digit", minute: "2-digit", hour12: false },
+  dayHeaderFormat: { weekday: "long" },
+  headerToolbar: { left: "prev,next today", center: "title", right: "" },
+  buttonText: { today: "Questa settimana" },
+  businessHours: openingHours.value.map((hours) => ({
+    daysOfWeek: [hours.weekday % 7],
+    startTime: formatMinute(hours.openMinute),
+    endTime: formatMinute(hours.closeMinute),
+  })),
+  events: recurringLessonEvents(
+    patterns.value,
+    studentName,
+    teacherName,
+    instrumentName,
+    classroomName,
+  ),
+  eventContent: renderEventContent,
+  eventClassNames: (argument) =>
+    argument.event.extendedProps.patternId === selectedPatternId.value ? ["school-lesson-selected"] : [],
+  eventClick: (argument) => {
+    const patternId = argument.event.extendedProps.patternId;
+    if (typeof patternId === "string") selectedPatternId.value = patternId;
+  },
+  dateClick: (argument) => {
+    const minute = argument.date.getHours() * 60 + argument.date.getMinutes();
+    const startMinute = Math.floor(minute / 5) * 5;
+    const endMinute = Math.min(startMinute + 30, 1440);
+    selectedPatternId.value = "";
+    editing.value = null;
+    Object.assign(form, {
+      weekday: argument.date.getDay() || 7,
+      startTime: formatMinute(startMinute),
+      endTime: formatMinute(endMinute),
+    });
+    document.getElementById("lesson-editor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  },
 }));
 
 async function load(): Promise<void> {
   error.value = "";
   try {
-    const [patternRows, studentRows, teacherRows, instrumentRows, classroomRows, year] = await Promise.all([
+    const [patternRows, studentRows, teacherRows, instrumentRows, classroomRows, hours, year] = await Promise.all([
       apiRequest<LessonPattern[]>("/lesson-patterns"),
       apiRequest<Student[]>("/students"),
       apiRequest<Teacher[]>("/teachers"),
       apiRequest<Instrument[]>("/instruments"),
       apiRequest<Classroom[]>("/classrooms"),
+      apiRequest<OpeningHours[]>("/opening-hours"),
       apiRequest<SchoolYearSettings>("/school-year"),
     ]);
     patterns.value = patternRows;
@@ -66,6 +161,7 @@ async function load(): Promise<void> {
     teachers.value = teacherRows;
     instruments.value = instrumentRows;
     classrooms.value = classroomRows;
+    openingHours.value = hours;
     settings.value = year;
     if (!form.studentId && studentRows[0]) form.studentId = studentRows[0].id;
     if (!form.teacherId && teacherRows[0]) form.teacherId = teacherRows[0].id;
@@ -113,6 +209,7 @@ function resetForm(): void {
 }
 
 function edit(pattern: LessonPattern): void {
+  selectedPatternId.value = pattern.id;
   editing.value = pattern;
   Object.assign(form, {
     weekday: pattern.weekday,
@@ -123,6 +220,19 @@ function edit(pattern: LessonPattern): void {
     instrumentId: pattern.instrumentId,
     classroomId: pattern.classroomId,
   });
+  document.getElementById("lesson-editor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function editSelectedPattern(): void {
+  if (selectedPattern.value) edit(selectedPattern.value);
+}
+
+function startSelectedAbsence(): void {
+  if (selectedPattern.value) startAbsence(selectedPattern.value);
+}
+
+function removeSelectedPattern(): void {
+  if (selectedPattern.value) void removePattern(selectedPattern.value);
 }
 
 async function savePattern(): Promise<void> {
@@ -285,26 +395,28 @@ useLiveRefresh(["lesson-patterns", "opening-hours", "school-year", "students", "
 
     <section class="panel">
       <div class="panel-heading">
-        <div><p class="eyebrow">LEZIONI RICORRENTI</p><h3>Programmazione settimanale</h3></div>
+        <div><p class="eyebrow">LEZIONI RICORRENTI</p><h3>Orario settimanale completo</h3></div>
         <span class="count-pill">{{ patterns.length }} lezioni</span>
       </div>
-      <div class="week-grid">
-        <section v-for="group in groupedPatterns" :key="group.weekday" class="weekday-column">
-          <h4>{{ weekdayName(group.weekday) }} <span>{{ group.lessons.length }}</span></h4>
-          <p v-if="!group.lessons.length" class="empty-day">Nessuna lezione</p>
-          <article v-for="pattern in group.lessons" :key="pattern.id" class="lesson-card">
-            <div class="lesson-time">{{ pattern.startTime }} <span>—</span> {{ pattern.endTime }}</div>
-            <strong>{{ studentName(pattern.studentId) }}</strong>
-            <span class="lesson-detail">{{ teacherName(pattern.teacherId) }} · {{ instrumentName(pattern.instrumentId) }}</span>
-            <span class="lesson-room">{{ classroomName(pattern.classroomId) }}</span>
-            <div class="lesson-actions">
-              <button class="button button-quiet" type="button" @click="edit(pattern)">Modifica</button>
-              <button class="button button-quiet" type="button" @click="startAbsence(pattern)">Assenza</button>
-              <button class="button button-danger-quiet" type="button" @click="removePattern(pattern)">Rimuovi</button>
-            </div>
-          </article>
-        </section>
+      <p v-if="!openingHours.length" class="notice notice-info">
+        Non sono ancora configurati gli orari di apertura. La griglia mostra le lezioni esistenti; imposta gli orari nel Calendario.
+      </p>
+      <p class="calendar-help">Seleziona una lezione per gestirla. Seleziona uno spazio vuoto per iniziare a programmare una lezione.</p>
+      <div class="school-calendar" aria-label="Calendario settimanale di tutta la scuola">
+        <FullCalendar :options="calendarOptions" />
       </div>
+      <section v-if="selectedPattern" class="selected-lesson" aria-live="polite">
+        <div>
+          <p class="eyebrow">LEZIONE SELEZIONATA</p>
+          <h4>{{ studentName(selectedPattern.studentId) }} · {{ weekdayName(selectedPattern.weekday) }} {{ selectedPattern.startTime }}–{{ selectedPattern.endTime }}</h4>
+          <p class="muted">{{ teacherName(selectedPattern.teacherId) }} · {{ instrumentName(selectedPattern.instrumentId) }} · {{ classroomName(selectedPattern.classroomId) }}</p>
+        </div>
+        <div class="form-actions">
+          <button class="button button-secondary" type="button" @click="editSelectedPattern">Modifica</button>
+          <button class="button button-quiet" type="button" @click="startSelectedAbsence">Registra assenza</button>
+          <button class="button button-danger-quiet" type="button" @click="removeSelectedPattern">Rimuovi</button>
+        </div>
+      </section>
     </section>
 
     <section id="lesson-editor" class="panel">

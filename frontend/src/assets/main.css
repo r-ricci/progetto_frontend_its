@@ -687,85 +687,170 @@ input[type="checkbox"] {
   border-top: 1px solid #edf0ec;
 }
 
-.week-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(135px, 1fr));
-  gap: 10px;
-  overflow-x: auto;
+.calendar-help {
+  margin: -4px 0 14px;
+  color: #77837c;
+  font-size: 0.78rem;
 }
 
-.weekday-column {
-  min-height: 160px;
-  padding: 10px;
-  border: 1px solid #edf0ec;
-  border-radius: 9px;
-  background: #fafbf9;
-}
-
-.weekday-column h4 {
-  display: flex;
-  justify-content: space-between;
-  margin: 0 0 10px;
-  font-size: 0.75rem;
-}
-
-.weekday-column h4 span {
-  color: #96a19a;
-}
-
-.empty-day {
-  margin: 17px 0 8px;
-  color: #a0a9a3;
-  font-size: 0.7rem;
-  text-align: center;
-}
-
-.lesson-card {
-  display: grid;
-  gap: 4px;
-  margin-top: 7px;
-  padding: 9px;
-  border-left: 3px solid #55a383;
-  border-radius: 6px;
+.school-calendar {
+  overflow: hidden;
+  padding: 12px;
+  border: 1px solid #e8ede8;
+  border-radius: 10px;
   background: #fff;
-  box-shadow: 0 2px 6px rgb(37 55 46 / 5%);
 }
 
-.lesson-time {
-  color: #247257;
-  font-size: 0.72rem;
+.school-calendar .fc {
+  --fc-border-color: #e8ede8;
+  --fc-page-bg-color: #fff;
+  --fc-neutral-bg-color: #f7f9f6;
+  --fc-today-bg-color: #f0f7f2;
+  --fc-now-indicator-color: #cb6859;
+  --fc-button-bg-color: #176f5b;
+  --fc-button-border-color: #176f5b;
+  --fc-button-hover-bg-color: #105544;
+  --fc-button-hover-border-color: #105544;
+  --fc-button-active-bg-color: #105544;
+  --fc-button-active-border-color: #105544;
+  color: #34443b;
+  font-family: inherit;
+  font-size: 0.78rem;
+}
+
+.school-calendar .fc .fc-toolbar {
+  gap: 14px;
+  margin-bottom: 15px;
+}
+
+.school-calendar .fc .fc-toolbar-title {
+  color: #34443b;
+  font-family: inherit;
+  font-size: 1rem;
   font-weight: 700;
 }
 
-.lesson-time span {
-  color: #a3ada6;
+.school-calendar .fc .fc-button {
+  min-height: 33px;
+  border-radius: 7px;
+  box-shadow: none;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
 }
 
-.lesson-card > strong {
-  overflow: hidden;
-  font-size: 0.72rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.school-calendar .fc .fc-button:focus {
+  box-shadow: 0 0 0 3px rgb(120 185 162 / 40%);
 }
 
-.lesson-detail,
-.lesson-room {
-  color: #77837c;
-  font-size: 0.65rem;
+.school-calendar .fc .fc-col-header-cell {
+  padding: 10px 0;
+  background: #f7f9f6;
 }
 
-.lesson-actions {
-  display: flex;
-  flex-wrap: wrap;
+.school-calendar .fc .fc-col-header-cell-cushion {
+  color: #4b5c52;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-decoration: none;
+  text-transform: capitalize;
+}
+
+.school-calendar .fc .fc-timegrid-slot-label-cushion {
+  color: #7d8981;
+  font-size: 0.7rem;
+}
+
+.school-calendar .fc .fc-timegrid-slot {
+  height: 2.8rem;
+}
+
+.school-calendar .fc .fc-timegrid-slot-minor {
+  border-top-style: dashed;
+  border-top-color: #f0f2ef;
+}
+
+.school-calendar .fc .fc-timegrid-event {
+  border: 1px solid #5b9c7d;
+  border-left: 3px solid #287553;
+  border-radius: 6px;
+  background: #eaf5ee;
+  color: #284f3b;
+  box-shadow: 0 2px 5px rgb(33 66 48 / 8%);
+}
+
+.school-calendar .fc .school-lesson-selected {
+  border-color: #1d6448;
+  background: #d7eddf;
+  box-shadow: 0 0 0 2px rgb(54 132 91 / 22%), 0 3px 8px rgb(33 66 48 / 12%);
+}
+
+.school-calendar .fc .fc-timegrid-event .fc-event-main {
+  padding: 4px 6px;
+}
+
+.school-calendar .fc .fc-timegrid-event .fc-event-time {
+  margin-bottom: 2px;
+  color: #34664a;
+  font-size: 0.67rem;
+  font-weight: 700;
+}
+
+.school-calendar .fc .fc-event-main-frame {
+  min-width: 0;
+  white-space: normal;
+}
+
+.school-calendar .fc .calendar-event-content {
+  display: grid;
   gap: 2px;
-  margin-top: 4px;
+  overflow: hidden;
+  line-height: 1.25;
 }
 
-.lesson-actions .button {
-  min-height: 27px;
-  padding: 0 6px;
-  border-color: transparent;
-  font-size: 0.63rem;
+.school-calendar .fc .calendar-event-student {
+  overflow: hidden;
+  font-size: 0.73rem;
+  text-overflow: ellipsis;
+}
+
+.school-calendar .fc .calendar-event-detail {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #55705e;
+  font-size: 0.64rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.school-calendar .fc .fc-non-business {
+  background: #f6f7f5;
+}
+
+.selected-lesson {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid #deebe2;
+  border-radius: 9px;
+  background: #f8fcf9;
+}
+
+.selected-lesson .eyebrow {
+  margin-bottom: 4px;
+}
+
+.selected-lesson h4 {
+  margin: 0 0 4px;
+  font-size: 0.85rem;
+}
+
+.selected-lesson p:last-child {
+  margin: 0;
+  font-size: 0.75rem;
 }
 
 .mode-switch {
@@ -1053,8 +1138,8 @@ input[type="checkbox"] {
     padding-left: 24px;
   }
 
-  .week-grid {
-    grid-template-columns: repeat(7, 160px);
+  .school-calendar {
+    padding: 8px;
   }
 
   .balance-grid {

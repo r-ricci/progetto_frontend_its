@@ -67,7 +67,7 @@ Use a two-process HTTP/WebSocket application served in a browser:
 
 The backend is the authority for authentication, validation, conflict checking, minute-counter accounting, dated occurrence expansion, confirmation workflows, and database rollover. The frontend renders the Italian UI and sends AJV-validated requests through a versioned REST API. SQLite transactions provide atomic writes and reject conflicting database mutations.
 
-Approved frontend implementation choices: Vue 3 and TypeScript with Vite, Vue Router, Pinia, Vitest/Vue Test Utils, semantic HTML, and custom accessible CSS without a component framework. The core interface includes administrator sign-in, reference and calendar management, weekly timetable and availability workflows, absence/recovery views, authenticated live updates, and rollover/backup operations. The offline SQLite viewer is excluded from this implementation.
+Approved frontend implementation choices: Vue 3 and TypeScript with Vite, Vue Router, Pinia, Vitest/Vue Test Utils, semantic HTML, FullCalendar for the timetable calendar's core week/time-grid behavior, and custom accessible CSS for the surrounding application. The core interface includes administrator sign-in, reference and calendar management, weekly timetable and availability workflows, absence/recovery views, authenticated live updates, and rollover/backup operations. The offline SQLite viewer is excluded from this implementation.
 
 This plan does not change the baseline technologies. Before adding any dependency or replacing a proposed library, obtain explicit approval.
 
