@@ -187,15 +187,6 @@ export const schemas: Record<string, AnySchema> = {
     required: ["targetYear"],
     ...noExtra,
   },
-  deletionConfirmation: {
-    type: "object",
-    properties: {
-      targetYear: { type: "string", pattern: "^\\d{4}-\\d{4}$" },
-      backupConfirmed: { const: true },
-    },
-    required: ["targetYear", "backupConfirmed"],
-    ...noExtra,
-  },
 };
 
 const ajv = new Ajv({ allErrors: true, strict: true });

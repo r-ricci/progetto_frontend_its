@@ -114,8 +114,6 @@ export interface YearConfirmations {
   timetableCompleted: boolean;
   completionConfirmations: number;
   completionConfirmedByCurrentAdmin: boolean;
-  deletionConfirmations: number;
-  deletionConfirmedByCurrentAdmin: boolean;
 }
 
 export interface AvailabilitySlot {

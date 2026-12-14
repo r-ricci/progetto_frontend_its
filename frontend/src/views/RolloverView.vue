@@ -6,18 +6,14 @@ import type { SchoolYearSettings, YearConfirmations, YearRegistry } from "../typ
 
 const years = ref<YearRegistry[]>([]);
 const settings = ref<SchoolYearSettings | null>(null);
-const selectedYear = ref("");
 const confirmations = ref<YearConfirmations | null>(null);
 const error = ref("");
 const notice = ref("");
 const loading = ref(false);
 const creatingYear = ref(false);
-const backupConfirmed = ref(false);
 const yearForm = reactive({ year: "", startDate: "", endDate: "" });
 
 const activeYear = computed(() => years.value.find((item) => item.status === "active") ?? null);
-const archivedYears = computed(() => years.value.filter((item) => item.status === "archived"));
-const selectedIsActive = computed(() => selectedYear.value === activeYear.value?.year);
 
 function showError(reason: unknown, fallback: string): void {
   error.value = reason instanceof ApiError ? reason.message : fallback;
@@ -45,24 +41,11 @@ async function load(): Promise<void> {
         if (!(reason instanceof ApiError) || reason.status !== 503) throw reason;
       }
     }
-    if (!selectedYear.value || !years.value.some((item) => item.year === selectedYear.value)) {
-      selectedYear.value = active?.year ?? years.value[0]?.year ?? "";
-    }
-    await loadConfirmations(selectedYear.value);
+    await loadConfirmations(active?.year ?? "");
   } catch (reason) {
     showError(reason, "Impossibile caricare lo stato delle annate.");
   } finally {
     loading.value = false;
-  }
-}
-
-async function selectYear(): Promise<void> {
-  error.value = "";
-  try {
-    await loadConfirmations(selectedYear.value);
-    backupConfirmed.value = false;
-  } catch (reason) {
-    showError(reason, "Impossibile caricare le conferme dell'annata.");
   }
 }
 
@@ -133,41 +116,6 @@ async function downloadDatabase(year: string): Promise<void> {
     notice.value = `Copia dell'annata ${year} scaricata.`;
   } catch (reason) {
     showError(reason, "Impossibile scaricare il database.");
-  }
-}
-
-async function castDeletionVote(): Promise<void> {
-  const year = selectedYear.value;
-  if (!year || selectedIsActive.value || !backupConfirmed.value || !confirmations.value) return;
-  const isLast = confirmations.value.deletionConfirmations === 2 && !confirmations.value.deletionConfirmedByCurrentAdmin;
-  const prompt = isLast
-    ? "Questa è la terza conferma: il database archiviato sarà eliminato subito e in modo definitivo. Confermi di averlo salvato su almeno due dischi?"
-    : "Confermi la richiesta di eliminazione? Il database potrà essere cancellato solo con tre conferme.";
-  if (!window.confirm(prompt)) return;
-  error.value = "";
-  try {
-    await apiRequest(`/years/${year}/deletion/confirm`, {
-      method: "POST",
-      body: { targetYear: year, backupConfirmed: true },
-    });
-    backupConfirmed.value = false;
-    notice.value = isLast ? `Database ${year} eliminato.` : "Conferma di eliminazione registrata.";
-    await load();
-  } catch (reason) {
-    showError(reason, "Impossibile registrare la conferma di eliminazione.");
-  }
-}
-
-async function revokeDeletionVote(): Promise<void> {
-  const year = selectedYear.value;
-  if (!year || !confirmations.value || !window.confirm("Vuoi ritirare la tua conferma di eliminazione?")) return;
-  error.value = "";
-  try {
-    await apiRequest(`/years/${year}/deletion/confirmation`, { method: "DELETE" });
-    notice.value = "Conferma di eliminazione ritirata.";
-    await load();
-  } catch (reason) {
-    showError(reason, "Impossibile ritirare la conferma.");
   }
 }
 
@@ -243,54 +191,20 @@ useLiveRefresh(["academic-years", "school-year", "students", "teachers"], load);
 
     <section class="panel">
       <div class="panel-heading"><div><p class="eyebrow">ARCHIVIO</p><h3>Database delle annate</h3></div></div>
+      <p class="muted">I database delle annate passate restano conservati sul server e sono consultabili in sola lettura. Puoi scaricarne una copia in qualsiasi momento.</p>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Annata</th><th>Stato</th><th>Backup</th><th>Eliminazione</th></tr></thead>
+          <thead><tr><th>Annata</th><th>Stato</th><th>Database</th></tr></thead>
           <tbody>
             <tr v-for="year in years" :key="year.year">
               <td><strong>{{ year.year }}</strong></td>
               <td><span class="status-pill" :class="year.status === 'active' ? 'status-scheduled' : 'status-cancelled'">{{ year.status === "active" ? "Attiva" : "Archiviata" }}</span></td>
               <td><button class="button button-quiet" type="button" @click="downloadDatabase(year.year)">Scarica copia</button></td>
-              <td>
-                <span v-if="year.status === 'active'" class="muted">Annata attiva</span>
-                <button v-else class="button button-quiet" type="button" @click="selectedYear = year.year; selectYear()">Gestisci eliminazione</button>
-              </td>
             </tr>
-            <tr v-if="!years.length"><td colspan="4" class="empty-cell">Nessun database registrato.</td></tr>
+            <tr v-if="!years.length"><td colspan="3" class="empty-cell">Nessun database registrato.</td></tr>
           </tbody>
         </table>
       </div>
-    </section>
-
-    <section v-if="archivedYears.length" class="panel panel-highlight">
-      <div class="panel-heading"><div><p class="eyebrow">ELIMINAZIONE DEFINITIVA</p><h3>Conferme per un database archiviato</h3></div></div>
-      <label class="field-inline">
-        Annata
-        <select v-model="selectedYear" @change="selectYear">
-          <option v-for="year in archivedYears" :key="year.year" :value="year.year">{{ year.year }}</option>
-        </select>
-      </label>
-      <div v-if="confirmations" class="confirmation-row">
-        <div class="vote-count"><strong>{{ confirmations.deletionConfirmations }} / 3</strong><span>conferme</span></div>
-        <div class="vote-actions">
-          <button
-            v-if="confirmations.deletionConfirmedByCurrentAdmin"
-            class="button button-secondary"
-            type="button"
-            @click="revokeDeletionVote"
-          >Ritira la mia conferma</button>
-          <template v-else>
-            <label class="check-row backup-check">
-              <input v-model="backupConfirmed" type="checkbox" />
-              Ho scaricato il database e ne ho conservato copie su almeno due dischi.
-            </label>
-            <button class="button button-danger" type="button" :disabled="!backupConfirmed" @click="castDeletionVote">
-              Conferma eliminazione
-            </button>
-          </template>
-        </div>
-      </div>
-      <p class="muted">Con la terza conferma il file e i suoi dati vengono eliminati immediatamente e in modo irreversibile.</p>
     </section>
   </section>
 </template>

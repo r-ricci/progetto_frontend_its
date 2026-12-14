@@ -6,7 +6,7 @@ import { createReadStream } from "node:fs";
 import { Router } from "express";
 import type { DataSource } from "typeorm";
 import type { AppContext } from "../app-context.js";
-import { YearRegistry, AdminOperation } from "../database/entities.js";
+import { AdminOperation, YearRegistry } from "../database/entities.js";
 import {
   AbsenceRecord,
   Classroom,
@@ -20,7 +20,7 @@ import {
   Student,
   Teacher,
 } from "../database/entities.js";
-import { createAcademicYearFile } from "../database/data-sources.js";
+import { createAcademicYearFile, initializeReadOnlyYearDatabase } from "../database/data-sources.js";
 import { createSqliteBackup } from "../database/backup.js";
 import { AppError } from "../domain/errors.js";
 import { parseDate } from "../domain/time.js";
@@ -158,28 +158,6 @@ function assertDataPath(context: AppContext, filePath: string): void {
   }
 }
 
-async function deleteYearDatabase(context: AppContext, year: string): Promise<void> {
-  const repository = context.accountsDataSource.getRepository(YearRegistry);
-  const record = await repository.findOneBy({ year });
-  if (!record) throw new AppError(404, "NOT_FOUND", "Academic year was not found or was already deleted.");
-  if (record.status === "active") throw new AppError(409, "CONFLICT", "The active academic-year database cannot be deleted.");
-  assertDataPath(context, record.databasePath);
-  const database = record.databasePath;
-  for (const file of [database, `${database}-wal`, `${database}-shm`]) {
-    try {
-      const info = await fs.lstat(file);
-      if (info.isSymbolicLink() || !info.isFile()) {
-        throw new AppError(409, "CONFLICT", "Database file is not a regular file.");
-      }
-      await fs.rm(file);
-    } catch (error) {
-      if (error instanceof AppError) throw error;
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    }
-  }
-  await repository.delete({ year, status: "archived" });
-}
-
 export function rolloverRouter(context: AppContext): Router {
   const router = Router();
   const admin = requireAdmin(context.auth, context.config);
@@ -191,9 +169,8 @@ export function rolloverRouter(context: AppContext): Router {
   router.get("/years/:year/confirmations", admin, async (request, response) => {
     const targetYear = String(request.params.year);
     const operations = context.accountsDataSource.getRepository(AdminOperation);
-    const [completionVotes, deletionVotes, registryRecord] = await Promise.all([
+    const [completionVotes, registryRecord] = await Promise.all([
       operations.findBy({ kind: "complete-timetable", targetYear }),
-      operations.findBy({ kind: "delete-year-database", targetYear }),
       context.accountsDataSource.getRepository(YearRegistry).findOneBy({ year: targetYear }),
     ]);
     response.json({
@@ -201,12 +178,65 @@ export function rolloverRouter(context: AppContext): Router {
       exists: Boolean(registryRecord),
       timetableCompleted: targetYear === context.activeYear
         ? Boolean(await context.getYearDataSource().getRepository(SchoolYearSettings).findOneBy({ id: 1 }).then((settings) => settings?.timetableCompleted))
-        : false,
+        : registryRecord?.status === "archived",
       completionConfirmations: completionVotes.length,
       completionConfirmedByCurrentAdmin: completionVotes.some((vote) => vote.confirmedBy === request.admin!.id),
-      deletionConfirmations: deletionVotes.length,
-      deletionConfirmedByCurrentAdmin: deletionVotes.some((vote) => vote.confirmedBy === request.admin!.id),
     });
+  });
+
+  router.get("/years/:year/view", admin, async (request, response) => {
+    const year = String(request.params.year);
+    const record = await context.accountsDataSource.getRepository(YearRegistry).findOneBy({ year });
+    if (!record) throw new AppError(404, "NOT_FOUND", "Academic year was not found.");
+    if (record.status !== "archived") {
+      throw new AppError(409, "CONFLICT", "Only archived academic years can be opened in read-only mode.");
+    }
+    assertDataPath(context, record.databasePath);
+    const dataSource = await initializeReadOnlyYearDatabase(record.databasePath);
+    try {
+      const [
+        settings,
+        openingHours,
+        holidays,
+        closures,
+        students,
+        teachers,
+        instruments,
+        classrooms,
+        lessonPatterns,
+        absences,
+        recoveries,
+      ] = await Promise.all([
+        dataSource.getRepository(SchoolYearSettings).findOneBy({ id: 1 }),
+        dataSource.getRepository(OpeningHours).find({ order: { weekday: "ASC" } }),
+        dataSource.getRepository(HolidayPeriod).find({ order: { startDate: "ASC" } }),
+        dataSource.getRepository(ExceptionalClosure).find({ order: { date: "ASC" } }),
+        dataSource.getRepository(Student).find({ order: { name: "ASC" } }),
+        dataSource.getRepository(Teacher).find({ order: { name: "ASC" } }),
+        dataSource.getRepository(Instrument).find({ order: { name: "ASC" } }),
+        dataSource.getRepository(Classroom).find({ order: { name: "ASC" } }),
+        dataSource.getRepository(LessonPattern).find({ order: { weekday: "ASC", startMinute: "ASC" } }),
+        dataSource.getRepository(AbsenceRecord).find({ order: { date: "DESC" } }),
+        dataSource.getRepository(RecoveryLesson).find({ order: { date: "DESC", startMinute: "ASC" } }),
+      ]);
+      if (!settings) throw new AppError(503, "SERVICE_UNAVAILABLE", "Archived academic-year settings are missing.");
+      response.json({
+        year,
+        settings,
+        openingHours,
+        holidays,
+        closures,
+        students,
+        teachers,
+        instruments,
+        classrooms,
+        lessonPatterns,
+        absences,
+        recoveries,
+      });
+    } finally {
+      await dataSource.destroy();
+    }
   });
 
   router.get("/years/:year/database", admin, async (request, response, next) => {
@@ -321,25 +351,6 @@ export function rolloverRouter(context: AppContext): Router {
     const year = String(request.params.year);
     if (context.activeYear !== year) throw new AppError(409, "CONFLICT", "Only the active year can be completed.");
     const confirmations = await revokeVote(context, "complete-timetable", year, request.admin!.id);
-    response.json({ targetYear: year, confirmations, required: 3, executed: false });
-  });
-
-  router.post("/years/:year/deletion/confirm", admin, validateBody("deletionConfirmation"), async (request, response) => {
-    const year = String(request.params.year);
-    if (request.body.targetYear !== year) throw new AppError(400, "VALIDATION_ERROR", "Target year must match the path.");
-    const target = await context.accountsDataSource.getRepository(YearRegistry).findOneBy({ year });
-    if (!target || target.status === "active") throw new AppError(409, "CONFLICT", "Only an archived academic-year database can be deleted.");
-    const confirmations = await vote(context, "delete-year-database", year, request.admin!.id);
-    if (confirmations === 3) await deleteYearDatabase(context, year);
-    response.json({ targetYear: year, confirmations, required: 3, executed: confirmations === 3 });
-  });
-  router.delete("/years/:year/deletion/confirmation", admin, async (request, response) => {
-    const year = String(request.params.year);
-    if (context.activeYear === year) throw new AppError(409, "CONFLICT", "The active year cannot be deleted.");
-    if (!await context.accountsDataSource.getRepository(YearRegistry).findOneBy({ year })) {
-      throw new AppError(404, "NOT_FOUND", "Academic year was not found or already deleted.");
-    }
-    const confirmations = await revokeVote(context, "delete-year-database", year, request.admin!.id);
     response.json({ targetYear: year, confirmations, required: 3, executed: false });
   });
 

@@ -8,7 +8,11 @@ import test from "node:test";
 import { AppContext } from "../src/app-context.js";
 import { createApp } from "../src/app.js";
 import { AuthenticationService, makeAccount } from "../src/auth/service.js";
-import { createAcademicYearFile, initializeAccountsDatabase } from "../src/database/data-sources.js";
+import {
+  createAcademicYearFile,
+  initializeAccountsDatabase,
+  initializeReadOnlyYearDatabase,
+} from "../src/database/data-sources.js";
 import {
   AdminAccount,
   Classroom,
@@ -146,20 +150,39 @@ test("rollover copies allowed reference data, carries debt, and requires unanimo
     const sqliteHeader = Buffer.from(await download.arrayBuffer()).subarray(0, 16).toString("utf8");
     assert.equal(sqliteHeader, "SQLite format 3\u0000");
 
-    for (let index = 0; index < 3; index += 1) {
-      const response = await fetch(`${baseUrl}/years/2026-2027/deletion/confirm`, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${tokens[index]}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ targetYear: "2026-2027", backupConfirmed: true }),
-      });
-      assert.equal(response.status, 200);
-      assert.equal((await response.json() as { executed: boolean }).executed, index === 2);
+    const archivedView = await fetch(`${baseUrl}/years/2026-2027/view`, {
+      headers: { authorization: `Bearer ${tokens[0]}` },
+    });
+    assert.equal(archivedView.status, 200);
+    const archive = await archivedView.json() as {
+      year: string;
+      lessonPatterns: LessonPattern[];
+      students: Student[];
+    };
+    assert.equal(archive.year, "2026-2027");
+    assert.equal(archive.lessonPatterns.length, 1);
+    assert.equal(archive.students[0]?.id, student.id);
+
+    const activeYearView = await fetch(`${baseUrl}/years/2027-2028/view`, {
+      headers: { authorization: `Bearer ${tokens[0]}` },
+    });
+    assert.equal(activeYearView.status, 409);
+
+    const readOnlyDatabase = await initializeReadOnlyYearDatabase(path.join(directory, "academic-year-2026-2027.sqlite"));
+    try {
+      await assert.rejects(() => readOnlyDatabase.getRepository(Student).save({ ...student, id: randomUUID() }), /readonly/i);
+    } finally {
+      await readOnlyDatabase.destroy();
     }
-    assert.equal(await accounts.getRepository(YearRegistry).findOneBy({ year: "2026-2027" }), null);
-    await assert.rejects(() => fs.access(path.join(directory, "academic-year-2026-2027.sqlite")));
+
+    const deletionRoute = await fetch(`${baseUrl}/years/2026-2027/deletion/confirm`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${tokens[0]}`, "content-type": "application/json" },
+      body: JSON.stringify({ targetYear: "2026-2027", backupConfirmed: true }),
+    });
+    assert.equal(deletionRoute.status, 404);
+    assert.equal((await accounts.getRepository(YearRegistry).findOneByOrFail({ year: "2026-2027" })).status, "archived");
+    await fs.access(path.join(directory, "academic-year-2026-2027.sqlite"));
   } finally {
     if (server?.listening) await new Promise<void>((resolve) => server!.close(() => resolve()));
     if (context) await context.close();

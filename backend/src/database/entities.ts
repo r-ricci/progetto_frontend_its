@@ -24,7 +24,7 @@ export class YearRegistry {
 
 export class AdminOperation {
   id!: string;
-  kind!: "complete-timetable" | "delete-year-database";
+  kind!: "complete-timetable";
   targetYear!: string;
   confirmedBy!: string;
   createdAt!: Date;

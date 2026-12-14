@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import fs from "node:fs/promises";
 import path from "node:path";
+import sqlite3 from "sqlite3";
 import { DataSource } from "typeorm";
 import { AppError } from "../domain/errors.js";
 import { accountEntities, yearEntities } from "./entities.js";
@@ -19,16 +20,41 @@ export function createAccountsDataSource(databasePath: string): DataSource {
   });
 }
 
-export function createYearDataSource(databasePath: string): DataSource {
+export function createYearDataSource(databasePath: string, readOnly = false): DataSource {
   return new DataSource({
     type: "sqlite",
     database: databasePath,
+    ...(readOnly ? { flags: sqlite3.OPEN_READONLY } : {}),
     entities: yearEntities,
     migrations: [InitialAcademicYear1700000000001],
     migrationsTableName: "academic_year_migrations",
     synchronize: false,
     logging: false,
   });
+}
+
+export async function initializeReadOnlyYearDatabase(databasePath: string): Promise<DataSource> {
+  let file: Awaited<ReturnType<typeof fs.lstat>>;
+  try {
+    file = await fs.lstat(databasePath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new AppError(503, "SERVICE_UNAVAILABLE", "Archived academic-year database is unavailable.");
+    }
+    throw error;
+  }
+  if (file.isSymbolicLink() || !file.isFile()) {
+    throw new AppError(409, "CONFLICT", "Academic-year database is not a regular file.");
+  }
+  const dataSource = createYearDataSource(databasePath, true);
+  try {
+    await dataSource.initialize();
+    await dataSource.query("PRAGMA query_only = ON");
+    return dataSource;
+  } catch (error) {
+    if (dataSource.isInitialized) await dataSource.destroy();
+    throw error;
+  }
 }
 
 async function configureSqlite(dataSource: DataSource): Promise<void> {

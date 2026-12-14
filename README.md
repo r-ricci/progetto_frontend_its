@@ -73,7 +73,7 @@ npm run test:all
 
 Backend tests use Node's built-in test runner and temporary databases. Frontend tests use Vitest and jsdom; neither suite uses production files.
 
-The desktop frontend is Italian-language and includes administrator sign-in, reference data and calendar management, a FullCalendar-based whole-school weekly timetable, availability search, absence/recovery accounting views, real-time change status, and annual rollover/backup confirmations. The offline SQLite viewer remains deferred.
+The desktop frontend is Italian-language and includes administrator sign-in, reference data and calendar management, a FullCalendar-based whole-school weekly timetable, availability search, absence/recovery accounting views, real-time change status, annual rollover, archived-year browsing, and database downloads.
 
 ## API outline
 
@@ -94,7 +94,7 @@ Core routes include:
 - `GET|POST|PUT|DELETE /api/v1/classrooms`
 - `/api/v1/school-year`, `/api/v1/opening-hours`, `/api/v1/holidays`, `/api/v1/closures`
 - `/api/v1/lesson-patterns`, `/api/v1/availability`, `/api/v1/absences`, `/api/v1/recoveries`
-- `/api/v1/years` and the unanimous completion/deletion confirmation routes
+- `/api/v1/years`, unanimous timetable-completion confirmation, archived read-only views, and per-year database downloads
 - WebSocket `/api/v1/events`, authenticated using the `admin-events` and access-token subprotocols
 
 The WebSocket channel sends resource-change notifications only after committed writes; clients should refetch authoritative records after receiving an event or reconnecting.
@@ -104,8 +104,8 @@ The WebSocket channel sends resource-change notifications only after committed w
 - The account database and one SQLite database per academic year live in `DATA_DIRECTORY`.
 - SQLite uses foreign-key checks, a 5-second busy timeout, and write-ahead logging.
 - Since TypeORM's SQLite driver uses one connection per database, API requests are serialized within a backend process to prevent overlapping transactions from sharing that connection. The expected three-user workload and small data set make this a deliberate correctness-first tradeoff.
-- Configure the host's backup service for the private data directory. Before unanimously deleting an archived year, each administrator must affirm that the database was downloaded and copied to at least two backup disks. The application cannot verify the physical copies.
+- Configure the host's backup service for the private data directory. Academic-year databases are retained indefinitely; archived years are read-only in the application and can be downloaded by administrators.
 - Browser clients are expected to store access and rotating refresh JWTs in local storage, as specified. This makes protection against cross-site scripting essential; serve the frontend only over HTTPS and apply a restrictive content-security policy.
 - The frontend uses Vue Router, Pinia, Vite, FullCalendar's Vue 3 time-grid, and custom accessible CSS. Its Vite development server proxies the API and WebSocket endpoint; production deployments must route `/api/v1` and `/health` to the backend or configure `VITE_API_BASE_URL`.
 - All three administrator accounts have equal privileges. There are no teacher or student accounts.
-- SQLite WebAssembly/offline browsing is deferred and is not included in this backend.
+- Archived-year browsing uses an explicitly read-only SQLite connection on the server. Downloaded SQLite files are separate local copies and are not uploaded for browsing.

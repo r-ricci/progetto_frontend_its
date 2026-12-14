@@ -6,7 +6,7 @@ Build a working, maintainable web application for the three authorized administr
 
 The repository started with only `progetto-02-strumento.pdf`. It now contains the TypeScript backend and is being extended with the approved desktop frontend.
 
-Implementation status: the backend core is in place. Frontend work covers the core administrator workflows in phases 2–6; the offline SQLite viewer remains deferred.
+Implementation status: backend and frontend core administrator workflows are implemented, including permanent archived-year retention, server-backed read-only browsing, and database downloads.
 
 ## 2. Confirmed requirements
 
@@ -49,10 +49,11 @@ Implementation status: the backend core is in place. Frontend work covers the co
 - A no-import, no-printing, no-teacher-access initial scope.
 - At normal rollover, copy only students, teachers, classrooms, instruments, and recovery-minute counts.
 - Timetable completion requires all three admin confirmations; confirmations are reversible until the immediately atomic execution.
-- Old-database deletion requires all three confirmations; the same immediate-execution and reversible-confirmation rule applies.
+- Academic-year databases are retained on the server indefinitely and are never deleted by timetable completion or rollover.
+- Archived academic years are available through a server-backed read-only view and can be downloaded locally by administrators.
+- The active academic year remains editable; all prior years become read-only when the next academic year is created.
 - Once all confirmations are recorded, the operation executes immediately.
 - On rollover, unused students and teachers are purged only after timetable completion; classrooms and instruments remain.
-- Downloaded SQLite database read-only support is a later stage, not an initial development focus.
 - Out-of-scope: enrollments/payment, exams/evaluations, compensation, materials, orchestra/choir, automatic family messages, concert-room booking, and other explicitly excluded features in the PDF.
 
 ## 3. Proposed architecture
@@ -67,7 +68,7 @@ Use a two-process HTTP/WebSocket application served in a browser:
 
 The backend is the authority for authentication, validation, conflict checking, minute-counter accounting, dated occurrence expansion, confirmation workflows, and database rollover. The frontend renders the Italian UI and sends AJV-validated requests through a versioned REST API. SQLite transactions provide atomic writes and reject conflicting database mutations.
 
-Approved frontend implementation choices: Vue 3 and TypeScript with Vite, Vue Router, Pinia, Vitest/Vue Test Utils, semantic HTML, FullCalendar for the timetable calendar's core week/time-grid behavior, and custom accessible CSS for the surrounding application. The core interface includes administrator sign-in, reference and calendar management, weekly timetable and availability workflows, absence/recovery views, authenticated live updates, and rollover/backup operations. The offline SQLite viewer is excluded from this implementation.
+Approved frontend implementation choices: Vue 3 and TypeScript with Vite, Vue Router, Pinia, Vitest/Vue Test Utils, semantic HTML, FullCalendar for the timetable calendar's core week/time-grid behavior, and custom accessible CSS for the surrounding application. The core interface includes administrator sign-in, reference and calendar management, weekly timetable and availability workflows, absence/recovery views, authenticated live updates, and rollover/archive operations. Archived years use a server-backed read-only view; downloading SQLite files is a separate feature.
 
 This plan does not change the baseline technologies. Before adding any dependency or replacing a proposed library, obtain explicit approval.
 
@@ -158,20 +159,19 @@ This plan does not change the baseline technologies. Before adding any dependenc
 - Do not copy timetable patterns or dated records.
 - Model confirmation requests with independent per-admin confirmation and revoke capability.
 - Execute at the moment the third confirmation is submitted, inside a transaction/atomic operation.
-- Provide two separate unanimous workflows:
-  1. timetable-complete confirmation;
-  2. old-database deletion confirmation.
-- Record a clear warning and require the old database to be downloaded and retained on at least two disks as an operational step.
+- Require unanimous confirmation for timetable completion; keep its confirmation reversible until execution.
+- Retain every year database indefinitely and remove database deletion workflows.
+- Open archived databases only through a read-only SQLite connection and expose an authenticated read-only historical view.
+- Allow administrators to download each year's database locally.
 - Purge unused students and teachers only after timetable completion; retain all classrooms and instruments.
 - Enforce that only the three valid admin identities may confirm.
 
-### Phase 7: Offline SQLite read-only view
+### Phase 7: Archived-year browsing
 
-- Defer implementation until core workflow acceptance is complete.
-- Add a WebAssembly SQLite library only after an explicit dependency decision.
-- Load a downloaded database in the frontend with no server upload.
-- Enforce read-only UI and display clear “offline snapshot” status.
-- Verify the snapshot is not a routine collaboration path.
+- Keep archived-year browsing server-backed; do not load SQLite files in the browser.
+- Provide an explicit academic-year selector and a visible read-only state.
+- Render the archived weekly timetable, reference data, calendar closures, absences, and recoveries without mutation controls.
+- Keep database download separate from the read-only API view.
 
 ### Phase 8: Hardening and delivery
 
@@ -254,14 +254,12 @@ The exact structure may be refined after package and framework scaffolding, but 
 - Concurrent writes: enforce optimistic revision and transactions at the backend.
 - Ambiguous six-minute spacing across opening-hour and exception boundaries: centralize interval logic.
 - Recovery over-credit or under-credit: centralize minute accounting and test every state transition.
-- Accidental rollover deletion: require three reversible confirmations and execute only on the third confirmation.
-- SQLite operational loss: provide export/backup instructions, account for provider backups, and treat deletion as separately confirmed.
+- Accidental historical-data loss: keep archived databases out of deletion workflows and configure provider-level backups.
 - Browser JWT storage risk: use short-lived JWTs with an approved automatic renewal mechanism, HTTPS, strict CORS, and logout behavior.
-- Offline SQLite support: defer to avoid destabilizing the initial release.
+- Archived data integrity: serve historical views only from SQLite read-only connections and keep mutations scoped to the active year.
 - Scope expansion: keep future extensibility via separate roles/permissions only in architecture, with no extra UI or accounts now.
 
 ## 8. Remaining explicit decisions
 
 - Confirm provider-specific HTTPS and deployment requirements after the hosting provider is selected.
 - Confirm the PDF technical-report format and whether it should be produced from repository documentation or entered in the supplied form.
-- Obtain explicit approval before adding any dependency for the deferred offline SQLite viewer.
