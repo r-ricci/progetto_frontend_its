@@ -8,54 +8,7 @@ import { loadStorageConfig } from "./config.js";
 import { makeAccount } from "./auth/service.js";
 import { AppError } from "./domain/errors.js";
 import { parseDate } from "./domain/time.js";
-
-async function promptHidden(label: string): Promise<string> {
-  if (!stdin.isTTY || typeof stdin.setRawMode !== "function") {
-    throw new AppError(500, "INTERNAL_ERROR", "Password setup requires an interactive terminal.");
-  }
-  stdout.write(label);
-  stdin.setRawMode(true);
-  stdin.resume();
-  stdin.setEncoding("utf8");
-  return new Promise((resolve, reject) => {
-    let value = "";
-    const cleanup = () => {
-      stdin.setRawMode(false);
-      stdin.removeListener("data", onData);
-    };
-    const onData = (chunk: string) => {
-      for (const character of chunk) {
-        if (character === "\u0003") {
-          cleanup();
-          stdout.write("\n");
-          reject(new Error("Credential setup cancelled."));
-          return;
-        }
-        if (character === "\r" || character === "\n") {
-          cleanup();
-          stdout.write("\n");
-          resolve(value);
-          return;
-        }
-        if (character === "\u007f" || character === "\b") {
-          value = value.slice(0, -1);
-        } else if (character >= " ") {
-          value += character;
-        }
-      }
-    };
-    stdin.on("data", onData);
-  });
-}
-
-async function promptVisible(label: string): Promise<string> {
-  const prompt = readline.createInterface({ input: stdin, output: stdout });
-  try {
-    return await prompt.question(label);
-  } finally {
-    prompt.close();
-  }
-}
+import { promptAdminCredentials } from "./cli/admin-prompts.js";
 
 async function bootstrapAdmins(): Promise<void> {
   const { accountsDatabasePath } = loadStorageConfig();
@@ -67,19 +20,7 @@ async function bootstrapAdmins(): Promise<void> {
     }
     const users: { username: string; password: string }[] = [];
     for (let index = 1; index <= 3; index += 1) {
-      const username = (await promptVisible(`Administrator ${index} username: `)).trim().toLowerCase();
-      if (!/^[a-zA-Z0-9._-]{3,80}$/.test(username)) {
-        throw new AppError(400, "VALIDATION_ERROR", "Usernames must be 3-80 letters, digits, dots, underscores, or hyphens.");
-      }
-      const password = await promptHidden(`Administrator ${index} password (12+ characters): `);
-      const confirmation = await promptHidden("Confirm password: ");
-      if (password !== confirmation) {
-        throw new AppError(400, "VALIDATION_ERROR", "The passwords did not match.");
-      }
-      users.push({ username, password });
-    }
-    if (new Set(users.map(({ username }) => username.toLocaleLowerCase("en-US"))).size !== 3) {
-      throw new AppError(400, "VALIDATION_ERROR", "Administrator usernames must be distinct.");
+      users.push(await promptAdminCredentials(index, users.map(({ username }) => username)));
     }
     const accountsToSave = await Promise.all(users.map(({ username, password }) => makeAccount(username, password)));
     await accounts.transaction(async (manager) => {

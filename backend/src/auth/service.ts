@@ -87,9 +87,7 @@ export async function makeAccount(
   username: string,
   password: string,
 ): Promise<AdminAccount> {
-  if (Array.from(password).length < 12 || Buffer.byteLength(password, "utf8") > 256) {
-    throw new AppError(400, "VALIDATION_ERROR", "Password must be between 12 and 256 UTF-8 bytes.");
-  }
+  assertValidPassword(password);
   return Object.assign(new AdminAccount(), {
     id: randomUUID(),
     username,
@@ -101,4 +99,10 @@ export async function makeAccount(
     }),
     createdAt: new Date(),
   });
+}
+
+export function assertValidPassword(password: string): void {
+  if (Array.from(password).length < 12 || Buffer.byteLength(password, "utf8") > 256) {
+    throw new AppError(400, "VALIDATION_ERROR", "Password must be between 12 and 256 UTF-8 bytes.");
+  }
 }
