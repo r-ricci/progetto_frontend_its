@@ -122,7 +122,7 @@ function payloadForTab(): Record<string, unknown> {
 
 async function save(): Promise<void> {
   notice.value = "";
-  if (!window.confirm(editing.value ? "Confermi il salvataggio delle modifiche?" : "Confermi l'inserimento del nuovo elemento?")) return;
+  if (editing.value && !window.confirm("Confermi il salvataggio delle modifiche?")) return;
   busy.value = true;
   error.value = "";
   try {
