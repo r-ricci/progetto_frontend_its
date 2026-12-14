@@ -4,7 +4,9 @@
 
 Build a working, maintainable web application for the three authorized administrators to manage the weekly timetable and student recovery debt for the current academic year. The application must support concurrent real-time editing, prevent scheduling conflicts and incompatible room assignments, maintain dated absence/recovery records, and support a controlled annual database rollover.
 
-The repository currently contains only `progetto-02-strumento.pdf`; no application code or existing conventions are present.
+The repository started with only `progetto-02-strumento.pdf`. It now contains the TypeScript backend and is being extended with the approved desktop frontend.
+
+Implementation status: the backend core is in place. Frontend work covers the core administrator workflows in phases 2–6; the offline SQLite viewer remains deferred.
 
 ## 2. Confirmed requirements
 
@@ -15,6 +17,7 @@ The repository currently contains only `progetto-02-strumento.pdf`; no applicati
 - JWT expiry uses generally accepted durations and automatic renewal.
 - Backend: Node.js/TypeScript with Express.js, planned use of TypeORM and SQLite, `ws`, and AJV.
 - Frontend: Vue/TypeScript.
+- The initial frontend targets desktop browsers; mobile-specific layouts are out of scope.
 - Deployment: GDPR-compliant external hosting provider with contract, backups, and no local server; no encrypted SQLite storage requirement.
 - Data: account database is separate from academic-year databases.
 - Admin accounts are created during backend deployment.
@@ -63,6 +66,8 @@ Use a two-process HTTP/WebSocket application served in a browser:
 5. WebSocket connection for authenticated real-time change broadcasts
 
 The backend is the authority for authentication, validation, conflict checking, minute-counter accounting, dated occurrence expansion, confirmation workflows, and database rollover. The frontend renders the Italian UI and sends AJV-validated requests through a versioned REST API. SQLite transactions provide atomic writes and reject conflicting database mutations.
+
+Approved frontend implementation choices: Vue 3 and TypeScript with Vite, Vue Router, Pinia, Vitest/Vue Test Utils, semantic HTML, and custom accessible CSS without a component framework. The core interface includes administrator sign-in, reference and calendar management, weekly timetable and availability workflows, absence/recovery views, authenticated live updates, and rollover/backup operations. The offline SQLite viewer is excluded from this implementation.
 
 This plan does not change the baseline technologies. Before adding any dependency or replacing a proposed library, obtain explicit approval.
 
@@ -233,12 +238,11 @@ This plan does not change the baseline technologies. Before adding any dependenc
     test/
   frontend/
     src/
-      components/
-      views/
+      assets/
       composables/
       services/
       stores/
-      validation/
+      views/
     test/
   docs/
 ```
@@ -256,12 +260,8 @@ The exact structure may be refined after package and framework scaffolding, but 
 - Offline SQLite support: defer to avoid destabilizing the initial release.
 - Scope expansion: keep future extensibility via separate roles/permissions only in architecture, with no extra UI or accounts now.
 
-## 8. Remaining explicit decisions before implementation
+## 8. Remaining explicit decisions
 
-- Confirm whether the frontend should use REST + `ws` alone or whether any additional library is needed for state management or SQLite WebAssembly.
-- Confirm exact password policy and initial credential delivery process.
-- Confirm whether JWT refresh should use a refresh token or silent reissuance through the existing session mechanism.
-- Confirm provider-specific HTTPS/deployment requirements after the hosting provider is selected.
-- Confirm the PDF technical-report format and whether the PDF should be produced from the repository README/Markdown or edited in the supplied form.
-
-Any of these should remain unresolved only until explicit approval; the plan does not authorize implementation changes.
+- Confirm provider-specific HTTPS and deployment requirements after the hosting provider is selected.
+- Confirm the PDF technical-report format and whether it should be produced from repository documentation or entered in the supplied form.
+- Obtain explicit approval before adding any dependency for the deferred offline SQLite viewer.
