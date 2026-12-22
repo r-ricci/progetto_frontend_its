@@ -83,6 +83,8 @@ Backend tests use Node's built-in test runner and temporary databases. Frontend 
 
 Run `npm run benchmark:availability` to measure weekly availability with a temporary synthetic school dataset (600 students, 40 teachers, 12 classrooms, and 700 lessons). The benchmark prints single-request and three-concurrent-request timings, then removes its temporary databases.
 
+Run `npm run test:e2e` to reset the isolated `data/test` databases, start the frontend and backend, and execute the Playwright browser suite in Chromium. Install Chromium once with `npx playwright install chromium`. The suite covers login, reference data, calendar settings, timetable creation, unanimous rollover, and read-only archive browsing.
+
 The desktop frontend is Italian-language and includes administrator sign-in, reference data and calendar management, a FullCalendar-based whole-school weekly timetable, availability search, absence/recovery accounting views, real-time change status, annual rollover, archived-year browsing, and database downloads.
 
 ## API outline

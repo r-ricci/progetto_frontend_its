@@ -16,6 +16,7 @@
     "typecheck:frontend": "vue-tsc --noEmit -p frontend/tsconfig.json",
     "test:frontend": "vitest run",
     "test:all": "npm test && npm run test:frontend",
+    "test:e2e": "node scripts/e2e.mjs",
     "benchmark:availability": "npm run build && node dist/backend/benchmark/availability.js",
     "start": "node dist/backend/src/server.js",
     "accounts:bootstrap": "node dist/backend/src/cli.js bootstrap-admins",
@@ -40,6 +41,7 @@
     "ws": "^8.18.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/express": "^5.0.3",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^24.3.0",

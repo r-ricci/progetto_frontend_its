@@ -6,7 +6,7 @@ Build a working, maintainable web application for the three authorized administr
 
 The repository started with only `progetto-02-strumento.pdf`. It now contains the TypeScript backend and is being extended with the approved desktop frontend.
 
-Implementation status: backend and frontend core administrator workflows are implemented, including permanent archived-year retention, server-backed read-only browsing, and database downloads.
+Implementation status: backend and frontend core administrator workflows are implemented, including permanent archived-year retention, server-backed read-only browsing, database downloads, and a Playwright end-to-end suite for the main UI flows.
 
 ## 2. Confirmed requirements
 
