@@ -53,6 +53,10 @@ npm run dev
 
 Open the Vite URL shown in the terminal (normally `http://localhost:5173`). The frontend uses the Vite proxy for `/api` and `/health` during development. Set `VITE_DEV_API_TARGET` if the API listens on a different origin.
 
+For an isolated local test setup, run `npm run test:setup` to create three test administrators and an empty 2026–2027 academic year under `data/test`. The command does not overwrite existing test databases. Sign in with `test-admin-1`, `test-admin-2`, or `test-admin-3`; the password for each is `TestSchool-2026!`. Populate reference data and opening hours in the web UI.
+
+To start the test backend and frontend together, run `npm run dev:test`. It creates the test databases only if they are missing and starts both services at `http://localhost:5174` (API port 3001). Stop both with Ctrl+C. This convenience command uses only the isolated `data/test` directory and fixed development-only secrets; do not use its credentials or secrets in production. It is not appropriate to bootstrap production databases automatically.
+
 The production frontend build is written to `dist/frontend`; the backend build remains in `dist/backend`. When the API is hosted on another origin, set `VITE_API_BASE_URL` to that HTTPS API's `/api/v1` URL and configure the backend's exact `CORS_ORIGIN` to the frontend origin. Serve the frontend and API only over HTTPS.
 
 `accounts:bootstrap` interactively creates exactly three administrator accounts. Passwords are entered without terminal echo, are never printed, and must be at least 12 characters. The account database can only be bootstrapped once.
@@ -63,6 +67,10 @@ The production frontend build is written to `dist/frontend`; the backend build r
 
 The server starts without an active academic year so that `/health` and authentication remain available during initial provisioning. Timetable endpoints respond with `SERVICE_UNAVAILABLE` until a year database has been created.
 
+## First-time setup in the web UI
+
+Creating the administrator accounts and academic-year database does not populate the school's data. After signing in, use **Anagrafiche** to add the instruments, classrooms, teachers, and students; add instruments before students so each student can be assigned one. Then use **Calendario** to configure the school's opening hours and academic calendar, including holidays and exceptional closures. These tables and settings must be entered through the web UI before building the timetable.
+
 ## Tests
 
 ```sh
@@ -72,6 +80,8 @@ npm run test:all
 ```
 
 Backend tests use Node's built-in test runner and temporary databases. Frontend tests use Vitest and jsdom; neither suite uses production files.
+
+Run `npm run benchmark:availability` to measure weekly availability with a temporary synthetic school dataset (600 students, 40 teachers, 12 classrooms, and 700 lessons). The benchmark prints single-request and three-concurrent-request timings, then removes its temporary databases.
 
 The desktop frontend is Italian-language and includes administrator sign-in, reference data and calendar management, a FullCalendar-based whole-school weekly timetable, availability search, absence/recovery accounting views, real-time change status, annual rollover, archived-year browsing, and database downloads.
 

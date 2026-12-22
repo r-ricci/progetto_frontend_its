@@ -9,6 +9,7 @@ import { makeAccount } from "./auth/service.js";
 import { AppError } from "./domain/errors.js";
 import { parseDate } from "./domain/time.js";
 import { promptAdminCredentials } from "./cli/admin-prompts.js";
+import { createLocalTestFixtures } from "./cli/test-fixtures.js";
 
 async function bootstrapAdmins(): Promise<void> {
   const { accountsDatabasePath } = loadStorageConfig();
@@ -121,7 +122,11 @@ async function run(): Promise<void> {
     await migrateDatabases();
     return;
   }
-  throw new AppError(400, "VALIDATION_ERROR", "Use bootstrap-admins, create-year, or migrate.");
+  if (command === "test-fixtures") {
+    await createLocalTestFixtures();
+    return;
+  }
+  throw new AppError(400, "VALIDATION_ERROR", "Use bootstrap-admins, create-year, migrate, or test-fixtures.");
 }
 
 run().catch((error: unknown) => {
